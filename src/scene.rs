@@ -22,7 +22,7 @@ pub struct System {
 }
 
 impl System {
-    pub fn demo() -> Self {
+    pub fn demo(w:usize, h:usize) -> Self {
         let bodies = vec![
             Body { name:"Sol", color:0xFFD34A, radius: 26.0, orbit_r:0.0, orbit_w:0.0, spin_w:0.1, theta:0.0, spin:0.0 },
             Body { name:"Mercurio", color:0xC0B283, radius: 6.0,  orbit_r: 70.0,  orbit_w: 1.6, spin_w: 2.0, theta:0.0, spin:0.0 },
@@ -31,7 +31,8 @@ impl System {
             Body { name:"Marte",    color:0xE16B5A, radius: 7.0,  orbit_r: 190.0, orbit_w: 0.8, spin_w: 2.8, theta:1.7, spin:0.0 },
             Body { name:"Júpiter",  color:0xD8C39F, radius: 16.0, orbit_r: 260.0, orbit_w: 0.5, spin_w: 4.0, theta:2.4, spin:0.0 },
         ];
-        let stars = gen_stars(600, 400, 900, 42);
+        let n = (w * h) / 600; // densidad decente
+        let stars = gen_stars(w, h, n, 42);
         Self { bodies, stars, show_orbits: true }
     }
 

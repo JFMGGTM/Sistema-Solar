@@ -17,9 +17,10 @@ fn main() {
     let mut fb = Frame::new(W,H);
     let mut cam = camera::Camera::new();
     cam.zoom = 1.0;
+    cam.pos = Vec2::new(0.0, 0.0); // centrado
 
-    let mut sys = scene::System::demo();
-    let mut follow: Option<usize> = Some(2);
+    let mut sys = scene::System::demo(W,H);
+    let mut follow: Option<usize> = None; // no seguir al inicio
     let mut last = Instant::now();
     let mut acc = Duration::from_millis(0);
     let step = Duration::from_millis(16);
@@ -31,9 +32,11 @@ fn main() {
         acc += Duration::from_secs_f32(dtf);
 
         let k = input::Keys::read(&win);
-        if k.c { follow = match follow { None => Some(0), Some(i) => Some((i+1)%sys.bodies.len()) }; }
+        if k.c {
+            follow = match follow { None => Some(0), Some(i) => Some((i+1)%sys.bodies.len()) };
+        }
         if k.o { sys.show_orbits = !sys.show_orbits; }
-        if k.r { cam = camera::Camera::new(); follow = Some(2); cam.zoom = 1.0; }
+        if k.r { cam = camera::Camera::new(); follow = None; cam.zoom = 1.0; }
 
         let speed = 120.0 / cam.zoom.max(0.4);
         let mut v = Vec2::new(0.0,0.0);
@@ -48,7 +51,7 @@ fn main() {
 
         for (press, idx) in [(k.one,1usize),(k.two,2),(k.three,3),(k.four,4),(k.five,5)] {
             if press {
-                let dst = if idx==0 { Vec2::new(0.0,0.0) } else { sys.body_pos(idx) };
+                let dst = sys.body_pos(idx);
                 let safe = safe_cam_pos(dst, sys.bodies[idx].radius);
                 cam.warp_anim = k.shift;
                 if cam.warp_anim { cam.animated_warp(safe); } else { cam.instant_warp(safe); }
@@ -59,10 +62,9 @@ fn main() {
         while acc >= step {
             sys.update(step.as_secs_f32());
             if let Some(i) = follow {
-                let p = if i==0 { Vec2::new(0.0,0.0) } else { sys.body_pos(i) };
-                let p = safe_cam_pos(p, sys.bodies[i].radius);
+                let p = safe_cam_pos(sys.body_pos(i), sys.bodies[i].radius);
                 if cam.warp_done() {
-                    let to = p.sub(cam.pos).mul(0.1);
+                    let to = p.sub(cam.pos).mul(0.10);
                     cam.pos = cam.pos.add(to);
                 }
             }
@@ -88,7 +90,7 @@ fn world_to_screen(p:Vec2, cam:&camera::Camera) -> (i32,i32) {
 }
 
 fn safe_cam_pos(center:Vec2, radius:f32) -> Vec2 {
-    center.add(math::Vec2::new(radius*1.8, 0.0))
+    center.add(math::Vec2::new(radius*2.2, 0.0)) // un pelo más lejos
 }
 
 fn avoid_collisions(cam:&mut camera::Camera, sys:&scene::System){
@@ -97,10 +99,11 @@ fn avoid_collisions(cam:&mut camera::Camera, sys:&scene::System){
                      else { math::Vec2::new(b.orbit_r*b.theta.cos(), b.orbit_r*b.theta.sin()) };
         let to = cam.pos.sub(center);
         let d = to.len();
-        let min_d = b.radius*1.4;
+        let min_d = b.radius*1.6 + 4.0; // margen para que no se pegue
         if d < min_d {
             let dir = to.norm();
             cam.pos = center.add(dir.mul(min_d));
+            cam.vel = math::Vec2::new(0.0,0.0); // limpia empuje hacia adentro
         }
     }
 }
