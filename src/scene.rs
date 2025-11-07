@@ -5,10 +5,10 @@ use crate::math::Vec2;
 pub struct Body {
     pub name: &'static str,
     pub color: u32,
-    pub radius: f32,       // en px del mundo
-    pub orbit_r: f32,      // en px del mundo
-    pub orbit_w: f32,      // rad/s
-    pub spin_w: f32,       // rad/s
+    pub radius: f32,
+    pub orbit_r: f32,
+    pub orbit_w: f32,
+    pub spin_w: f32,
     pub theta: f32,
     pub spin: f32,
 }
@@ -23,7 +23,7 @@ pub struct System {
 
 impl System {
     pub fn demo() -> Self {
-        let mut bodies = vec![
+        let bodies = vec![
             Body { name:"Sol", color:0xFFD34A, radius: 26.0, orbit_r:0.0, orbit_w:0.0, spin_w:0.1, theta:0.0, spin:0.0 },
             Body { name:"Mercurio", color:0xC0B283, radius: 6.0,  orbit_r: 70.0,  orbit_w: 1.6, spin_w: 2.0, theta:0.0, spin:0.0 },
             Body { name:"Venus",    color:0xD2A679, radius: 8.0,  orbit_r: 110.0, orbit_w: 1.2, spin_w: 1.2, theta:0.5, spin:0.0 },

@@ -62,7 +62,6 @@ impl Frame {
     }
 
     pub fn tri(&mut self, p0:Vec2, p1:Vec2, p2:Vec2, col:u32){
-        // raster simple por bounding box
         let minx = p0.x.min(p1.x).min(p2.x).floor() as i32;
         let maxx = p0.x.max(p1.x).max(p2.x).ceil() as i32;
         let miny = p0.y.min(p1.y).min(p2.y).floor() as i32;
