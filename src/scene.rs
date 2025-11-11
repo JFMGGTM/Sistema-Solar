@@ -79,7 +79,8 @@ impl System{
             make("Marte", 0xE16B5A, 7.0, 190.0, 0.8, 2.8, 25.0_f32.to_radians(), 0.4, 1.7),
             make("Júpiter", 0xD8C39F, 16.0, 260.0, 0.5, 4.0, 3.1_f32.to_radians(), 0.1, 2.4),
         ];
-        let stars = starfield((w*h)/5, 7);
+        // Mucho menos estrellas que antes (mejora rendimiento)
+        let stars = starfield((w*h)/48, 7);
         Self{ bodies, stars, show_orbits: true }
     }
 
@@ -108,11 +109,11 @@ impl System{
             fb.put(x as i32,y as i32, 0x707080);
         }
 
-        // órbitas
+        // órbitas (pasos adaptativos por radio)
         if self.show_orbits {
             for (i,b) in self.bodies.iter().enumerate(){
                 if i==0 || b.orbit_r<=1.0{continue;}
-                let steps=128;
+                let steps = (b.orbit_r/12.0).clamp(32.0, 128.0) as i32;
                 let mut prev: Option<(f32,f32)> = None;
                 for k in 0..=steps{
                     let t = (k as f32/steps as f32)*std::f32::consts::TAU;

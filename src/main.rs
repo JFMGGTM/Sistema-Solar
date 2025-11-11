@@ -9,7 +9,7 @@ const W:usize=1024; const H:usize=640; const BG:u32=0x000010;
 
 fn main(){
     let mut win = Window::new(
-        "Solcito 3D | WASD/QE mover, Flechas rotar, +/- FOV, [0-5] warp (Shift anim), C seguir, O orbits, P plano eclíptico, R reset",
+        "Solcito 3D | WASD/QE mover, Flechas rotar, +/- FOV, [0-5] warp (Shift anim), C seguir, O orbits, P plano, R reset",
         W, H, WindowOptions::default()).unwrap();
 
     let mut fb=Frame::new(W,H);
@@ -26,8 +26,21 @@ fn main(){
     let mut acc=Duration::from_millis(0);
     let step=Duration::from_millis(16);
 
+    // FPS suavizado
+    let mut fps_ema: f32 = 0.0;
+
     while win.is_open(){
-        let now=Instant::now(); let dt=(now-last).as_secs_f32(); last=now; acc+=Duration::from_secs_f32(dt);
+        let now=Instant::now();
+        let mut dt=(now-last).as_secs_f32();
+        last=now;
+
+        // clamp para evitar “saltos” y bucles largos cuando hay picos
+        if dt>0.05 { dt=0.05; }
+        acc+=Duration::from_secs_f32(dt);
+
+        // FPS EMA
+        let inst = if dt>0.0 { 1.0/dt } else { 0.0 };
+        fps_ema = if fps_ema==0.0 { inst } else { fps_ema*0.9 + inst*0.1 };
 
         let k = input::Keys::read(&win);
         if k.o { sys.show_orbits=!sys.show_orbits; }
@@ -99,6 +112,9 @@ fn main(){
             fb.tri(&ship_mvp, &ship_m, light_dir, v0,v1,v2);
         }
 
+        // FPS en esquina
+        fb.text3x5(8, 8, &format!("FPS:{:.1}", fps_ema), 0xA0FFB0);
+
         win.update_with_buffer(&fb.buf, W, H).unwrap();
     }
 }
@@ -112,7 +128,6 @@ fn avoid_collisions(cam:&mut camera::Camera, sys:&scene::System){
         let center = if b.orbit_r==0.0 {
             math::Vec3::new(0.0,0.0,0.0)
         } else {
-            // mismo cálculo que body_pos() pero directo
             let p = math::Vec3::new(b.orbit_r * b.theta.cos(), 0.0, b.orbit_r * b.theta.sin());
             math::Mat4::rotation_x(b.incl) * p
         };

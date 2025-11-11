@@ -15,9 +15,11 @@ pub struct Camera {
 
 impl Camera {
     pub fn new() -> Self {
+        // Arranque con vista clara del sistema (mirando al origen)
         Self{
-            pos: Vec3::new(0.0, 40.0, 260.0),
-            yaw: 0.0, pitch: 0.0,
+            pos: Vec3::new(0.0, 180.0, 450.0),
+            yaw: -std::f32::consts::FRAC_PI_2,  // mirando hacia -Z
+            pitch: -0.38,                        // leve inclinación hacia abajo
             fov: 60.0_f32.to_radians(),
             vel: Vec3::new(0.0,0.0,0.0),
             warp_from: Vec3::new(0.0,0.0,0.0),

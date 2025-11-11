@@ -97,7 +97,8 @@ impl Frame{
                     let z = w0*sp[0].z + w1*sp[1].z + w2*sp[2].z;
                     let n = sn[0].mul(w0).add(sn[1].mul(w1)).add(sn[2].mul(w2)).norm();
                     let base = mix_col(cols, w0,w1,w2);
-                    let diff = (n.dot(light_dir.norm()).max(0.05)).min(1.0);
+                    // light_dir ya normalizado, no lo normalizamos por píxel
+                    let diff = (n.dot(light_dir).max(0.05)).min(1.0);
                     let col = shade(base, diff);
                     self.depth_test(x,y,z,col);
                 }
@@ -120,5 +121,44 @@ impl Frame{
             let b=((c    )&0xFF) as f32 * f;
             ((r as u32)<<16)|((g as u32)<<8)|(b as u32)
         }
+    }
+
+    // --- texto 3x5 para FPS ---
+    pub fn text3x5(&mut self, x:i32, y:i32, s:&str, col:u32){
+        let mut cx=x;
+        for ch in s.chars(){
+            if ch==' ' { cx+=4; continue; }
+            let g = glyph3x5(ch);
+            for (row, bits) in g.iter().enumerate(){
+                for colb in 0..3 {
+                    if (bits >> (2-colb)) & 1 == 1 {
+                        self.put(cx + colb as i32, y + row as i32, col);
+                    }
+                }
+            }
+            cx += 4; // 3 ancho + 1 espacio
+        }
+    }
+}
+
+#[inline]
+fn glyph3x5(c:char)->[u8;5]{
+    match c {
+        '0'=>[0b111,0b101,0b101,0b101,0b111],
+        '1'=>[0b010,0b110,0b010,0b010,0b111],
+        '2'=>[0b111,0b001,0b111,0b100,0b111],
+        '3'=>[0b111,0b001,0b111,0b001,0b111],
+        '4'=>[0b101,0b101,0b111,0b001,0b001],
+        '5'=>[0b111,0b100,0b111,0b001,0b111],
+        '6'=>[0b111,0b100,0b111,0b101,0b111],
+        '7'=>[0b111,0b001,0b010,0b100,0b100],
+        '8'=>[0b111,0b101,0b111,0b101,0b111],
+        '9'=>[0b111,0b101,0b111,0b001,0b111],
+        'F'=>[0b111,0b100,0b110,0b100,0b100],
+        'P'=>[0b110,0b101,0b110,0b100,0b100],
+        'S'=>[0b011,0b100,0b010,0b001,0b110],
+        ':'=>[0b000,0b010,0b000,0b010,0b000],
+        '.'=>[0b000,0b000,0b000,0b000,0b010],
+        _  =>[0,0,0,0,0]
     }
 }
