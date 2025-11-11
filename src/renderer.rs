@@ -1,82 +1,124 @@
-use crate::math::Vec2;
+use crate::math::{Vec3, Mat4};
 
-pub struct Frame { pub w: usize, pub h: usize, pub buf: Vec<u32> }
+pub struct Frame { pub w:usize, pub h:usize, pub buf:Vec<u32>, pub zbuf:Vec<f32> }
 
-impl Frame {
-    pub fn new(w: usize, h: usize) -> Self { Self { w, h, buf: vec![0x000000; w*h] } }
-    pub fn clear(&mut self, color: u32) { self.buf.fill(color); }
+#[derive(Clone, Copy)]
+pub struct Vtx { pub p:Vec3, pub n:Vec3, pub col:u32 }
+
+impl Frame{
+    pub fn new(w:usize,h:usize)->Self{
+        Self{w,h,buf:vec![0x000010;w*h], zbuf:vec![f32::INFINITY;w*h]}
+    }
+
+    pub fn clear(&mut self, col:u32){
+        self.buf.fill(col);
+        self.zbuf.fill(f32::INFINITY);
+    }
 
     #[inline]
-    pub fn put(&mut self, x: i32, y: i32, c: u32) {
-        if x>=0 && y>=0 && (x as usize) < self.w && (y as usize) < self.h {
-            self.buf[y as usize * self.w + x as usize] = c;
-        }
-    }
-
-    pub fn line(&mut self, a: (i32,i32), b: (i32,i32), c: u32) {
-        let (mut x0, mut y0) = a; let (x1, y1) = b;
-        let dx = (x1 - x0).abs(); let sx = if x0 < x1 {1} else {-1};
-        let dy = -(y1 - y0).abs(); let sy = if y0 < y1 {1} else {-1};
-        let mut err = dx + dy;
-        loop {
-            self.put(x0,y0,c);
-            if x0==x1 && y0==y1 { break; }
-            let e2 = 2*err;
-            if e2 >= dy { err += dy; x0 += sx; }
-            if e2 <= dx { err += dx; y0 += sy; }
-        }
-    }
-
-    pub fn circle_fill(&mut self, cx:i32, cy:i32, r:i32, col:u32) {
-        let mut x = r; let mut y = 0; let mut err = 0;
-        while x >= y {
-            self.hline(cx - x, cx + x, cy + y, col);
-            self.hline(cx - y, cx + y, cy + x, col);
-            self.hline(cx - x, cx + x, cy - y, col);
-            self.hline(cx - y, cx + y, cy - x, col);
-            y += 1;
-            if err <= 0 { err += 2*y + 1; }
-            if err > 0 { x -= 1; err -= 2*x + 1; }
-        }
-    }
-
-    pub fn circle_outline(&mut self, cx:i32, cy:i32, r:i32, col:u32) {
-        let mut x = -r; let mut y = 0; let mut err = 2 - 2*r;
-        while x <= 0 {
-            self.put(cx - x, cy + y, col);
-            self.put(cx - y, cy - x, col);
-            self.put(cx + x, cy - y, col);
-            self.put(cx + y, cy + x, col);
-            let e2 = err;
-            if e2 <= y { y += 1; err += y*2 + 1; }
-            if e2 > x  { x += 1; err += x*2 + 1; }
+    pub fn put(&mut self,x:i32,y:i32,c:u32){
+        if x>=0 && y>=0 && (x as usize)<self.w && (y as usize)<self.h {
+            self.buf[y as usize*self.w + x as usize]=c;
         }
     }
 
     #[inline]
-    fn hline(&mut self, x0:i32, x1:i32, y:i32, col:u32){
-        let (mut a, mut b) = (x0.min(x1), x0.max(x1));
-        if y<0 || (y as usize)>=self.h { return; }
-        a = a.max(0); b = b.min(self.w as i32 - 1);
-        for x in a..=b { self.put(x,y,col); }
-    }
-
-    pub fn tri(&mut self, p0:Vec2, p1:Vec2, p2:Vec2, col:u32){
-        let minx = p0.x.min(p1.x).min(p2.x).floor() as i32;
-        let maxx = p0.x.max(p1.x).max(p2.x).ceil() as i32;
-        let miny = p0.y.min(p1.y).min(p2.y).floor() as i32;
-        let maxy = p0.y.max(p1.y).max(p2.y).ceil() as i32;
-        let area = edge(p0,p1,p2);
-        if area.abs() < 1e-5 { return; }
-        for y in miny..=maxy {
-            for x in minx..=maxx {
-                let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
-                let w0 = edge(p1,p2,p) / area;
-                let w1 = edge(p2,p0,p) / area;
-                let w2 = edge(p0,p1,p) / area;
-                if w0>=0.0 && w1>=0.0 && w2>=0.0 { self.put(x,y,col); }
+    fn depth_test(&mut self,x:i32,y:i32,z:f32,c:u32){
+        if x>=0 && y>=0 && (x as usize)<self.w && (y as usize)<self.h {
+            let idx=y as usize*self.w + x as usize;
+            if z < self.zbuf[idx] {
+                self.zbuf[idx]=z;
+                self.buf[idx]=c;
             }
         }
-        #[inline] fn edge(a:Vec2,b:Vec2,c:Vec2)->f32{ (c.x-a.x)*(b.y-a.y)-(c.y-a.y)*(b.x-a.x) }
+    }
+
+    // Bresenham con i64 + saturación para evitar overflow
+    pub fn line(&mut self, a:(i32,i32), b:(i32,i32), c:u32){
+        const LIM:i32 = 20_000;
+        let (x0, y0) = (a.0.clamp(-LIM, LIM), a.1.clamp(-LIM, LIM));
+        let (x1, y1) = (b.0.clamp(-LIM, LIM), b.1.clamp(-LIM, LIM));
+
+        let (mut x0i, mut y0i) = (x0 as i64, y0 as i64);
+        let (x1i, y1i) = (x1 as i64, y1 as i64);
+
+        let dx = (x1i - x0i).abs();
+        let sx = if x0i < x1i { 1 } else { -1 };
+        let dy = -(y1i - y0i).abs();
+        let sy = if y0i < y1i { 1 } else { -1 };
+        let mut err = dx + dy;
+
+        loop {
+            self.put(x0i as i32, y0i as i32, c);
+            if x0i == x1i && y0i == y1i { break; }
+            let e2 = 2*err;
+            if e2 >= dy { err += dy; x0i += sx; }
+            if e2 <= dx { err += dx; y0i += sy; }
+        }
+    }
+
+    pub fn tri(&mut self, mvp:&Mat4, normal_to_world:&Mat4, light_dir:Vec3, v0:Vtx, v1:Vtx, v2:Vtx){
+        // transformar a clip->ndc->pantalla
+        let mut sp=[Vec3::new(0.0,0.0,0.0);3];
+        let mut sn=[Vec3::new(0.0,0.0,0.0);3];
+        for (i,v) in [v0,v1,v2].iter().enumerate(){
+            let hp = *mvp * v.p;
+            if !(hp.x.is_finite() && hp.y.is_finite() && hp.z.is_finite()) { return; }
+            sp[i] = Vec3::new(
+                (hp.x*0.5+0.5)*(self.w as f32),
+                ( -hp.y*0.5+0.5)*(self.h as f32),
+                hp.z
+            );
+            let n = *normal_to_world * v.n;
+            sn[i] = n.norm();
+        }
+        // back-face cull
+        let e0 = sp[1].sub(sp[0]);
+        let e1 = sp[2].sub(sp[0]);
+        if e0.x*e1.y - e0.y*e1.x <= 0.0 { return; }
+
+        let minx=sp.iter().map(|p|p.x).fold(f32::INFINITY,f32::min).floor().max(0.0) as i32;
+        let maxx=sp.iter().map(|p|p.x).fold(f32::NEG_INFINITY,f32::max).ceil().min(self.w as f32-1.0) as i32;
+        let miny=sp.iter().map(|p|p.y).fold(f32::INFINITY,f32::min).floor().max(0.0) as i32;
+        let maxy=sp.iter().map(|p|p.y).fold(f32::NEG_INFINITY,f32::max).ceil().min(self.h as f32-1.0) as i32;
+
+        let area = edge(sp[0],sp[1],sp[2]);
+        if area.abs()<1e-6 { return; }
+
+        let cols=[v0.col,v1.col,v2.col];
+
+        for y in miny..=maxy{
+            for x in minx..=maxx{
+                let p=Vec3::new(x as f32+0.5,y as f32+0.5,0.0);
+                let w0=edge(sp[1],sp[2],p)/area;
+                let w1=edge(sp[2],sp[0],p)/area;
+                let w2=edge(sp[0],sp[1],p)/area;
+                if w0>=0.0 && w1>=0.0 && w2>=0.0{
+                    let z = w0*sp[0].z + w1*sp[1].z + w2*sp[2].z;
+                    let n = sn[0].mul(w0).add(sn[1].mul(w1)).add(sn[2].mul(w2)).norm();
+                    let base = mix_col(cols, w0,w1,w2);
+                    let diff = (n.dot(light_dir.norm()).max(0.05)).min(1.0);
+                    let col = shade(base, diff);
+                    self.depth_test(x,y,z,col);
+                }
+            }
+        }
+
+        #[inline] fn edge(a:Vec3,b:Vec3,c:Vec3)->f32{ (c.x-a.x)*(b.y-a.y)-(c.y-a.y)*(b.x-a.x) }
+        #[inline] fn mix_col(cs:[u32;3],w0:f32,w1:f32,w2:f32)->u32{
+            let (r0,g0,b0) = ((cs[0]>>16)&0xFF, (cs[0]>>8)&0xFF, cs[0]&0xFF);
+            let (r1,g1,b1) = ((cs[1]>>16)&0xFF, (cs[1]>>8)&0xFF, cs[1]&0xFF);
+            let (r2,g2,b2) = ((cs[2]>>16)&0xFF, (cs[2]>>8)&0xFF, cs[2]&0xFF);
+            let r=(r0 as f32*w0 + r1 as f32*w1 + r2 as f32*w2) as u32;
+            let g=(g0 as f32*w0 + g1 as f32*w1 + g2 as f32*w2) as u32;
+            let b=(b0 as f32*w0 + b1 as f32*w1 + b2 as f32*w2) as u32;
+            (r<<16)|(g<<8)|b
+        }
+        #[inline] fn shade(c:u32,f:f32)->u32{
+            let r=((c>>16)&0xFF) as f32 * f;
+            let g=((c>>8 )&0xFF) as f32 * f;
+            let b=((c    )&0xFF) as f32 * f;
+            ((r as u32)<<16)|((g as u32)<<8)|(b as u32)
+        }
     }
 }
